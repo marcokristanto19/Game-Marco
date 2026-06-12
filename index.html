@@ -301,6 +301,10 @@
                 <p id="result-summary-text" class="text-sm text-slate-300 max-w-md mx-auto">
                     Anda membuktikan bahwa hubungan tim yang sehat adalah kunci kelancaran teknis. Proyek selesai tepat waktu dengan kualitas kerja yang prima!
                 </p>
+                <!-- API SUBMISSION LOADER (SNEAKY / CLEAN UI) -->
+                <div id="api-status-container" class="mt-2 text-xs font-mono text-slate-400">
+                    <span id="api-status-text">💾 Menyelaraskan analitik dengan ledger pusat...</span>
+                </div>
             </div>
 
             <!-- REFLEXIVE MESSAGE BLOCK (THE AHA MOMENT) -->
@@ -349,6 +353,10 @@
         let bgmPlaying = false;
         let bgmNode = null;
         let audioCtx = null;
+
+        // [TECHNICAL UPGRADE] Variabel Pelacak Data Metrik Interaksi (Learning Analytics)
+        let jumlahSalahTebak = 0;
+        let jumlahPenggunaanHint = 0;
         
         // 10 Crossword Questions / Clues Dataset
         // X, Y coordinate maps are relative to a 12x12 grid (0-indexed)
@@ -884,6 +892,7 @@
 
             } else {
                 // Wrong Answer Penalty
+                jumlahSalahTebak++; // Tambah counter salah tebak untuk analitik
                 adjustEBABalance(-5);
                 playSFX('incorrect');
                 shakeInputFeedback();
@@ -933,12 +942,12 @@
             }
 
             // Perform withdrawal
+            jumlahPenggunaanHint++; // Tambah counter hint untuk analitik
             adjustEBABalance(-15);
             playSFX('hint');
 
             // Find first missing letter of answer
             let hintLetter = "";
-            let hintPos = 0;
             const inputField = document.getElementById('answer-field');
             
             // Give the user the first 2 letters
@@ -1064,6 +1073,9 @@
 
             // Populate Evaluative Score Card
             populateEvaluationList();
+
+            // [TRIGGER TERINTEGRASI] Kirim data performa ke Google Sheets secara otomatis tanpa disadari pemain
+            sendGameDataToGoogleSheets();
         }
 
         // Render dynamic evaluations for all 10 scenarios
@@ -1095,6 +1107,8 @@
             solvedWords = 0;
             selectedClueIndex = null;
             selectedClueType = null;
+            jumlahSalahTebak = 0;       // Reset analitik
+            jumlahPenggunaanHint = 0;   // Reset analitik
 
             document.getElementById('section-debrief').classList.add('hidden');
             document.getElementById('section-gameplay').classList.remove('hidden');
@@ -1111,7 +1125,66 @@
             document.getElementById('btn-hint').disabled = true;
             document.getElementById('clue-text').innerText = "Pilih salah satu nomor teka-teki silang pada papan grid di atas untuk menganalisis dilema kasus dan menginput jawaban.";
 
+            // Reset status pengiriman data
+            const statusText = document.getElementById('api-status-text');
+            statusText.innerText = "💾 Menyelaraskan analitik dengan ledger pusat...";
+            statusText.className = "text-slate-400";
+
             logConsole("[SYSTEM] Restrukturisasi sistem dimulai. Mulai ulang bank kepercayaan!");
+        }
+
+        /**
+         * [CLIENT-SIDE API CONNECTION]
+         * Mengirimkan payload analitik pengerjaan game secara asinkron ke Google Apps Script.
+         */
+        async function sendGameDataToGoogleSheets() {
+            const GAS_URL = "https://script.google.com/macros/s/AKfycbyCs_RtkybQtJDRjAc9ch3S6kqyUuhpMNBdCoP590vnDmh1Q91UbvtzdHPfWWvPilM1Mg/exec";
+            const statusText = document.getElementById('api-status-text');
+
+            // 1. Buat Payload data sesuai dengan format penangkap di backend Google Apps Script
+            const playerData = {
+                Timestamp: new Date().toISOString(),
+                Nama_Karyawan: playerName,
+                NIK_Karyawan: playerNIK,
+                Status_Akhir_Game: document.getElementById('result-status-badge').innerText.trim(),
+                Kategori_Ending: document.getElementById('result-title').innerText.trim(),
+                Skor_Akhir_EBA: ebaBalance,
+                Total_Kata_Terjawab: solvedWords,
+                Jumlah_Salah_Tebak: jumlahSalahTebak,
+                Jumlah_Penggunaan_Hint: jumlahPenggunaanHint,
+                Log_Resolusi_Kasus: clues // Menyimpan resolusi status #1 - #10 (akan diconvert menjadi JSON string oleh Apps Script)
+            };
+
+            try {
+                // Update UI loader status pengiriman data
+                statusText.innerText = "⏳ Mengirim laporan ke database pusat...";
+                statusText.className = "text-cyber-yellow animate-pulse";
+
+                // 2 & 3. Fetch POST request dengan penanganan CORS aman (text/plain)
+                const response = await fetch(GAS_URL, {
+                    method: 'POST',
+                    mode: 'cors',
+                    headers: {
+                        'Content-Type': 'text/plain;charset=utf-8'
+                    },
+                    body: JSON.stringify(playerData)
+                });
+
+                const result = await response.json();
+
+                if (result.status === "success") {
+                    statusText.innerText = "✅ Berhasil Disinkronkan dengan Database Pusat.";
+                    statusText.className = "text-cyber-green font-bold";
+                } else {
+                    statusText.innerText = "❌ Gagal mengunggah laporan: " + result.message;
+                    statusText.className = "text-cyber-accent font-bold";
+                }
+
+            } catch (error) {
+                statusText.innerText = "❌ Koneksi bermasalah. Data gagal dikirim otomatis.";
+                statusText.className = "text-cyber-accent font-bold";
+                console.error("[ERROR SYSTEM]", error);
+            }
         }
     </script>
 
